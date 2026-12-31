@@ -13,7 +13,8 @@ from pathlib import Path
 def build_workload(args: argparse.Namespace) -> list[dict]:
     """Sample input IDs with replacement; the interval is [start, end)."""
     config = json.loads((Path(args.model_dir) / "config.json").read_text(encoding="utf-8"))
-    vocab_size = config.get("vocab_size")
+    text_config = config.get("text_config", config)
+    vocab_size = text_config.get("vocab_size") if isinstance(text_config, dict) else None
     if type(vocab_size) is not int or vocab_size <= 0:
         raise ValueError("model config.json must define a positive integer vocab_size")
     if not 0 <= args.token_id_start < args.token_id_end <= vocab_size:

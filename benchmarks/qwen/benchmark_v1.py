@@ -165,7 +165,7 @@ def _load_model_assets(args: argparse.Namespace) -> tuple[Any, int]:
     }
     tokenizer = AutoTokenizer.from_pretrained(args.model, **load_kwargs)
     model_config = AutoConfig.from_pretrained(args.model, **load_kwargs)
-    vocab_size = getattr(model_config, "vocab_size", None)
+    vocab_size = getattr(model_config.get_text_config(), "vocab_size", None)
     if isinstance(vocab_size, bool) or not isinstance(vocab_size, int) or vocab_size <= 0:
         raise ValueError(f"model {args.model!r} does not expose a positive integer vocab_size")
     return tokenizer, vocab_size

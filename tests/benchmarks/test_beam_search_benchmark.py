@@ -58,8 +58,12 @@ def test_spread_synthetic_tokens_cover_the_vocab() -> None:
     assert 450 < max(token_ids) < 500
 
 
-def workload_args(tmp_path: Path, **overrides: Any) -> Namespace:
-    (tmp_path / "config.json").write_text(json.dumps({"vocab_size": 1000}))
+def workload_args(
+    tmp_path: Path, *, config: dict[str, Any] | None = None, **overrides: Any
+) -> Namespace:
+    if config is None:
+        config = {"vocab_size": 1000}
+    (tmp_path / "config.json").write_text(json.dumps(config))
     values = {
         "model_dir": str(tmp_path),
         "context_len": 128,
@@ -92,6 +96,50 @@ def test_single_token_interval_and_vocab_upper_bound(tmp_path: Path) -> None:
         workload_args(tmp_path, token_id_start=999, token_id_end=1000, context_len=7)
     )
     assert all(row["input_ids"] == [999] * 7 for row in rows)
+
+
+@pytest.mark.l1  # type: ignore[misc]
+def test_workload_uses_text_vocab_size(tmp_path: Path) -> None:
+    config = {"text_config": {"vocab_size": 1000}}
+    args = workload_args(tmp_path, config=config, token_id_start=999, token_id_end=1000)
+
+    rows = workload.build_workload(args)
+    assert rows[0]["metadata"]["vocab_size"] == 1000
+    assert rows[0]["input_ids"] == [999] * args.context_len
+
+    args.token_id_end = 1001
+    with pytest.raises(ValueError, match="token-id-end"):
+        workload.build_workload(args)
+
+
+@pytest.mark.l1  # type: ignore[misc]
+@pytest.mark.parametrize(  # type: ignore[misc]
+    "text_config", [None, {}, {"vocab_size": True}, {"vocab_size": 0}, {"vocab_size": "1000"}]
+)
+def test_workload_rejects_invalid_text_vocab_size(tmp_path: Path, text_config: Any) -> None:
+    args = workload_args(tmp_path, config={"text_config": text_config})
+    with pytest.raises(ValueError, match="positive integer vocab_size"):
+        workload.build_workload(args)
+
+
+@pytest.mark.l1  # type: ignore[misc]
+@pytest.mark.parametrize("model_type", ["qwen3", "qwen3_5", "qwen3_5_moe"])  # type: ignore[misc]
+def test_model_assets_use_text_vocab_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_type: str
+) -> None:
+    from transformers import AutoTokenizer
+
+    config: dict[str, Any] = {"model_type": model_type}
+    if model_type == "qwen3":
+        config["vocab_size"] = 1000
+    else:
+        config["text_config"] = {"vocab_size": 1000}
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    monkeypatch.setattr(AutoTokenizer, "from_pretrained", lambda *a, **kw: _Tokenizer())
+    args = Namespace(model=str(tmp_path), trust_remote_code=False, local_files_only=True)
+
+    _, vocab_size = benchmark._load_model_assets(args)
+    assert vocab_size == 1000
 
 
 @pytest.mark.parametrize(  # type: ignore[misc]

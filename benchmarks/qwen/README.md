@@ -23,9 +23,11 @@ checkout in editable mode if needed. Set `INSTALL_MODE=skip` to require an
 existing environment that imports this checkout or `INSTALL_MODE=always`
 to reinstall it.
 
-Automatic workload generation reads `vocab_size` from the local
-`MODEL/config.json`. Set `WORKLOAD_JSONL` to reuse existing input IDs
-with either a local checkpoint or a model ID.
+Automatic workload generation reads the text vocabulary size from the local
+`MODEL/config.json`. Both the generator and the benchmark use
+`text_config.vocab_size` for Qwen3.5 and top-level `vocab_size` for Qwen3.
+Set `WORKLOAD_JSONL` to reuse existing input IDs with either a local
+checkpoint or a model ID.
 
 `BEAM_STEPS=3` means three generated Beam stages: the Prefill produces the
 first Beam result and two Decode stages produce the next two results.
