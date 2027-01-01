@@ -99,8 +99,17 @@ def test_single_token_interval_and_vocab_upper_bound(tmp_path: Path) -> None:
 
 
 @pytest.mark.l1  # type: ignore[misc]
-def test_workload_uses_text_vocab_size(tmp_path: Path) -> None:
-    config = {"text_config": {"vocab_size": 1000}}
+@pytest.mark.parametrize(  # type: ignore[misc]
+    "config",
+    [
+        pytest.param({"vocab_size": 1000, "text_config": None}, id="null-text-config"),
+        pytest.param({"text_config": {"vocab_size": 1000}}, id="nested-only"),
+        pytest.param(
+            {"vocab_size": 2000, "text_config": {"vocab_size": 1000}}, id="nested-precedence"
+        ),
+    ],
+)
+def test_workload_uses_text_vocab_size(tmp_path: Path, config: dict[str, Any]) -> None:
     args = workload_args(tmp_path, config=config, token_id_start=999, token_id_end=1000)
 
     rows = workload.build_workload(args)
@@ -123,16 +132,28 @@ def test_workload_rejects_invalid_text_vocab_size(tmp_path: Path, text_config: A
 
 
 @pytest.mark.l1  # type: ignore[misc]
-@pytest.mark.parametrize("model_type", ["qwen3", "qwen3_5", "qwen3_5_moe"])  # type: ignore[misc]
+@pytest.mark.parametrize(  # type: ignore[misc]
+    "model_type,top_level_vocab_size",
+    [
+        ("qwen3", 1000),
+        ("qwen3_5", None),
+        ("qwen3_5_moe", None),
+        ("qwen3_5", 2000),
+        ("qwen3_5_moe", 2000),
+    ],
+)
 def test_model_assets_use_text_vocab_size(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_type: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model_type: str,
+    top_level_vocab_size: int | None,
 ) -> None:
     from transformers import AutoTokenizer
 
     config: dict[str, Any] = {"model_type": model_type}
-    if model_type == "qwen3":
-        config["vocab_size"] = 1000
-    else:
+    if top_level_vocab_size is not None:
+        config["vocab_size"] = top_level_vocab_size
+    if model_type != "qwen3":
         config["text_config"] = {"vocab_size": 1000}
     (tmp_path / "config.json").write_text(json.dumps(config))
     monkeypatch.setattr(AutoTokenizer, "from_pretrained", lambda *a, **kw: _Tokenizer())
